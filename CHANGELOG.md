@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `fibr new`: the generated Dockerfile builds with `golang:1.26-alpine`, matching the
+  go.mod version (the 1.25 image could not build the project).
+- `fibr new`: the generated docker-compose.yml publishes the app and Postgres ports on
+  `127.0.0.1` only.
+- `fibr new`: `.env.example` uses Redis DB 1 instead of the default DB 0.
+
 ## [2.3.0] - 2026-11-13
 
 ### Deprecated

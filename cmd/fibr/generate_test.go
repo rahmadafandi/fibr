@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -100,6 +101,28 @@ func TestGenerateCommonFiles(t *testing.T) {
 	assert.Contains(t, string(env), "AUTO_MIGRATE=false")
 	compose, _ := os.ReadFile(filepath.Join(target, "docker-compose.yml"))
 	assert.Contains(t, string(compose), "postgres:16")
+	// Published ports bind to loopback only.
+	assert.Contains(t, string(compose), `"127.0.0.1:5432:5432"`)
+	assert.Contains(t, string(compose), `"127.0.0.1:3000:3000"`)
+	assert.NotContains(t, string(compose), `- "5432:5432"`)
+
+	// The build image must provide the go.mod Go version: golang images set
+	// GOTOOLCHAIN=local, so an older image cannot build the project.
+	goVer := regexp.MustCompile(`(?m)^go (\d+\.\d+)`).FindStringSubmatch(string(gomod))
+	require.Len(t, goVer, 2)
+	dockerfile, _ := os.ReadFile(filepath.Join(target, "Dockerfile"))
+	assert.Contains(t, string(dockerfile), "FROM golang:"+goVer[1]+"-alpine")
+}
+
+// The generator's go.mod minor version must cover fibr's own go directive,
+// otherwise the Dockerfile image is too old once go mod tidy bumps it.
+func TestGoModTemplateCoversFibrGoVersion(t *testing.T) {
+	own, err := os.ReadFile("../../go.mod")
+	require.NoError(t, err)
+	tmpl, err := templatesFS.ReadFile("templates/common/gomod.tmpl")
+	require.NoError(t, err)
+	re := regexp.MustCompile(`(?m)^go (\d+\.\d+)`)
+	assert.Equal(t, re.FindStringSubmatch(string(own))[1], re.FindStringSubmatch(string(tmpl))[1])
 }
 
 func TestGenerateSQLiteEnv(t *testing.T) {
@@ -349,7 +372,7 @@ func TestAuthScaffoldRefreshArtifacts(t *testing.T) {
 	require.Contains(t, mainGo, "NewAuthModule(db, cfg.JWTSecret, authStore)")
 
 	env := read(".env.example")
-	require.Contains(t, env, "# REDIS_URL=redis://localhost:6379/0")
+	require.Contains(t, env, "# REDIS_URL=redis://localhost:6379/1")
 }
 
 func TestTeamImpliesAuthAndArtifacts(t *testing.T) {
